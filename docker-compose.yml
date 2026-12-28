@@ -51,6 +51,8 @@ services:
       #- ANDROID_ADB_SERVER_ADDRESS=host.docker.internal
       - MEMORY=16384
       - CORES=16
+    # Give the emulator time to shut down cleanly before Docker kills it.
+    stop_grace_period: 60s
     privileged: true
     tty: true
     stdin_open: true
@@ -62,6 +64,36 @@ services:
       - "host.docker.internal:host-gateway"
     devices:
       - /dev/kvm:/dev/kvm
+
+  # Disposable device for automated tests: smaller image, no saved data and no
+  # privileged mode. Start it with: docker compose up android-emulator-slim
+  android-emulator-slim:
+    profiles: ["slim"]
+    build:
+      context: .
+      args:
+        - API_LEVEL=37.0
+        # Google's Automated Test Device image. It has Google APIs, but no
+        # Play Store, Chrome, Settings app or system UI.
+        - IMG_TYPE=google_atd
+        - CMD_LINE_VERSION=16111833_latest
+    ports:
+      - 127.0.0.1:5565:5555
+    environment:
+      - DISABLE_ANIMATION=true
+      - DISABLE_HIDDEN_POLICY=true
+      - SKIP_AUTH=false
+      # The emulator raises anything lower to 4096 for this Android version.
+      - MEMORY=4096
+      - CORES=2
+    stop_grace_period: 60s
+    volumes:
+      - ./keys/adbkey:/root/.android/adbkey:ro
+      - ./keys/adbkey.pub:/root/.android/adbkey.pub:ro
+    devices:
+      - /dev/kvm:/dev/kvm
+    cpus: 2
+    mem_limit: 6g
 
   # android-emulator-cuda:
   #   build:

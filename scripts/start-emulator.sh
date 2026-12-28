@@ -55,6 +55,27 @@ else
   export GPU_MODE="swiftshader_indirect"
 fi
 
+EMULATOR_PID=
+
+# Shuts the emulator down when the container is asked to stop.
+# Without this, Docker kills the emulator after the grace period, which can
+# lose recent writes and leave a snapshot lock in /data that blocks the next start.
+function stop_emulator() {
+  trap '' TERM INT
+  update_state "ANDROID_STOPPING"
+  if [ -n "$EMULATOR_PID" ]; then
+    # Flush pending writes to disk before powering off.
+    timeout 10 adb shell sync || true
+    timeout 10 adb emu kill || true
+    for _ in $(seq 20); do
+      kill -0 "$EMULATOR_PID" 2>/dev/null || return 0
+      sleep 1
+    done
+    kill -TERM "$EMULATOR_PID" 2>/dev/null || true
+  fi
+}
+trap stop_emulator TERM INT
+
 # Asynchronously write updates on the standard output
 # about the state of the boot sequence.
 wait_for_boot &
@@ -76,7 +97,19 @@ emulator \
   $AUTH_FLAG \
   -no-window \
   -no-snapshot \
-  $EXTRA_FLAGS || update_state "ANDROID_STOPPED"
+  $EXTRA_FLAGS &
+EMULATOR_PID=$!
+
+# A trapped signal interrupts `wait`, so keep waiting until the emulator is gone.
+EMULATOR_STATUS=0
+while true; do
+  EMULATOR_STATUS=0
+  wait "$EMULATOR_PID" || EMULATOR_STATUS=$?
+  kill -0 "$EMULATOR_PID" 2>/dev/null || break
+done
+if [ "$EMULATOR_STATUS" -ne 0 ]; then
+  update_state "ANDROID_STOPPED"
+fi
 
 
   # -qemu \

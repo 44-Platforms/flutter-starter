@@ -61,6 +61,13 @@ or for example with GPU acceleration and google playstore
 docker compose up android-emulator-cuda-store
 ```
 
+or a slim, disposable device for automated tests
+```bash
+docker compose up android-emulator-slim
+```
+
+The slim device uses Google's Automated Test Device (ATD) image, runs without `privileged` and is limited to 2 cores and 6 GB of memory. Connect to it with `adb connect 127.0.0.1:5565`. It has Google APIs, but no Play Store, Chrome, Settings app or system UI, so use `android-emulator` for tests that need those. It has no data volume, so removing the container with `docker compose rm -sf android-emulator-slim` gives you a fresh device next time.
+
 with only docker
 
 
@@ -93,6 +100,10 @@ All avd save in docker dir `/data`, name for avd is `android`
 ```bash
 docker run -it --rm --device /dev/kvm -p 5555:5555 -v ~/android_avd:/data android-emulator
 ```
+
+### Stopping the container
+
+On `docker stop`, the container flushes pending writes and shuts the emulator down before exiting. Allow it up to 60 seconds, as a forced kill can leave a lock in `/data` that blocks the next start. The compose services already set this. With plain Docker, use `docker stop -t 60 <container>`, and on Kubernetes set `terminationGracePeriodSeconds: 60`.
 
 ### Connect ADB to the container
 
