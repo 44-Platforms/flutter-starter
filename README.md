@@ -68,6 +68,13 @@ docker compose up android-emulator-slim
 
 The slim device uses Google's Automated Test Device (ATD) image, runs without `privileged` and is limited to 2 cores and 6 GB of memory. Connect to it with `adb connect 127.0.0.1:5565`. It has Google APIs, but no Play Store, Chrome, Settings app or system UI, so use `android-emulator` for tests that need those. It has no data volume, so removing the container with `docker compose rm -sf android-emulator-slim` gives you a fresh device next time.
 
+To test on Android 12 (API 31), the oldest version we support, use the matching slim device on port 5566. It is limited to 2 cores and 4 GB of memory.
+```bash
+docker compose up android-emulator-slim-min
+```
+
+> The Android 12 emulator fails to boot with a `::1 ... address resolution failed` error when loopback is the container's only IPv6 address. The compose service avoids this by turning IPv6 off. Kubernetes pods work as they are if `ip -6 addr` shows an address on `eth0`, including a link-local `fe80::` one.
+
 with only docker
 
 

@@ -95,6 +95,39 @@ services:
     cpus: 2
     mem_limit: 6g
 
+  # Same as android-emulator-slim, on Android 12: the oldest version we support.
+  android-emulator-slim-min:
+    profiles: ["slim"]
+    build:
+      context: .
+      args:
+        - API_LEVEL=31
+        # Google's Automated Test Device image. It has Google APIs, but no
+        # Play Store, Chrome, Settings app or system UI.
+        - IMG_TYPE=google_atd
+        - CMD_LINE_VERSION=16111833_latest
+    ports:
+      - 127.0.0.1:5566:5555
+    environment:
+      - DISABLE_ANIMATION=true
+      - DISABLE_HIDDEN_POLICY=true
+      - SKIP_AUTH=false
+      # Raise this and mem_limit together if the app under test needs more.
+      - MEMORY=2048
+      - CORES=2
+    # On this Android version the emulator connects to itself over IPv6 if ::1
+    # exists, which fails when the container has no other IPv6 address.
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=1
+    stop_grace_period: 60s
+    volumes:
+      - ./keys/adbkey:/root/.android/adbkey:ro
+      - ./keys/adbkey.pub:/root/.android/adbkey.pub:ro
+    devices:
+      - /dev/kvm:/dev/kvm
+    cpus: 2
+    mem_limit: 4g
+
   # android-emulator-cuda:
   #   build:
   #     context: .
