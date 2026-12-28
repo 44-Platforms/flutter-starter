@@ -1,12 +1,43 @@
 version: "4"
 services:
+  ws-scrcpy:
+    image: bilbospocketses/ws-scrcpy-web:beta
+    ports:
+      - "8005:8000"
+    depends_on:
+      - android-emulator
+    # The emulator's in-guest IP (10.0.2.x) is unreachable from here, so keep
+    # ws-scrcpy's adb server attached to the emulator by its service name.
+    environment:
+      - ADB_TARGET=android-emulator:5555
+    # Same key pair the emulator trusts, so Play Store images (which enforce
+    # adb auth) authorize ws-scrcpy without an on-screen prompt.
+    volumes:
+      - ./keys/adbkey:/data/home/.android/adbkey:ro
+      - ./keys/adbkey.pub:/data/home/.android/adbkey.pub:ro
+    command:
+      - bash
+      - -c
+      - |
+        (
+          ADB=/data/dependencies/adb/adb
+          while true; do
+            if [ -x "$$ADB" ] && ! "$$ADB" devices | grep -q "^$$ADB_TARGET[[:space:]]*device"; then
+              "$$ADB" connect "$$ADB_TARGET" >/dev/null 2>&1 || true
+            fi
+            sleep 10
+          done
+        ) &
+        exec /app/start.sh
   android-emulator:
     build:
       context: .
       args:
-        - API_LEVEL=34
-        - CMD_LINE_VERSION=11076708_latest
-        - IMG_TYPE=google_apis
+        # Android 17. Google publishes API 37 packages as "android-37.0".
+        - API_LEVEL=37.0
+        - IMG_TYPE=google_apis_playstore
+        - CMD_LINE_VERSION=16111833_latest
+        #- IMG_TYPE=google_apis
     ports:
       - 5554:5554
       - 127.0.0.1:5555:5555
@@ -29,72 +60,72 @@ services:
     devices:
       - /dev/kvm:/dev/kvm
 
-  android-emulator-cuda:
-    build:
-      context: .
-      dockerfile: ./Dockerfile.gpu
-      args:
-        - API_LEVEL=34
-        - CMD_LINE_VERSION=11076708_latest
-        - IMG_TYPE=google_apis
-    ports:
-      - 5554:5554
-      - 127.0.0.1:5555:5555
-    environment:
-      - DISABLE_ANIMATION=false
-      - DISABLE_HIDDEN_POLICY=true
-      - SKIP_AUTH=false
-      #- ANDROID_ADB_SERVER_ADDRESS=host.docker.internal
-      - MEMORY=16384
-      - CORES=16
-    privileged: true
-    tty: true
-    stdin_open: true
-    volumes:
-      - ./keys/adbkey:/root/.android/adbkey:ro
-      - ./keys/adbkey.pub:/root/.android/adbkey.pub:ro
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
+  # android-emulator-cuda:
+  #   build:
+  #     context: .
+  #     dockerfile: ./Dockerfile.gpu
+  #     args:
+  #       - API_LEVEL=34
+  #       - CMD_LINE_VERSION=11076708_latest
+  #       - IMG_TYPE=google_apis
+  #   ports:
+  #     - 5554:5554
+  #     - 127.0.0.1:5555:5555
+  #   environment:
+  #     - DISABLE_ANIMATION=false
+  #     - DISABLE_HIDDEN_POLICY=true
+  #     - SKIP_AUTH=false
+  #     #- ANDROID_ADB_SERVER_ADDRESS=host.docker.internal
+  #     - MEMORY=16384
+  #     - CORES=16
+  #   privileged: true
+  #   tty: true
+  #   stdin_open: true
+  #   volumes:
+  #     - ./keys/adbkey:/root/.android/adbkey:ro
+  #     - ./keys/adbkey.pub:/root/.android/adbkey.pub:ro
+  #   extra_hosts:
+  #     - "host.docker.internal:host-gateway"
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices:
+  #           - driver: nvidia
+  #             count: 1
+  #             capabilities: [gpu]
 
-  android-emulator-cuda-store:
-    build:
-      context: .
-      dockerfile: ./Dockerfile.gpu
-      args:
-        - API_LEVEL=34
-        - CMD_LINE_VERSION=11076708_latest
-        - IMG_TYPE=google_apis_playstore
-    ports:
-      - 5554:5554
-      - 127.0.0.1:5555:5555
-    environment:
-      - DISABLE_ANIMATION=false
-      - DISABLE_HIDDEN_POLICY=true
-      - SKIP_AUTH=false
-      #- ANDROID_ADB_SERVER_ADDRESS=host.docker.internal
-      - MEMORY=16384
-      - CORES=16
-    privileged: true
-    tty: true
-    stdin_open: true
-    volumes:
-      - ./keys/adbkey:/root/.android/adbkey:ro
-      - ./keys/adbkey.pub:/root/.android/adbkey.pub:ro
-    # volumes:
-    #   - ./:/mnt
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
+  # android-emulator-cuda-store:
+  #   build:
+  #     context: .
+  #     dockerfile: ./Dockerfile.gpu
+  #     args:
+  #       - API_LEVEL=34
+  #       - CMD_LINE_VERSION=11076708_latest
+  #       - IMG_TYPE=google_apis_playstore
+  #   ports:
+  #     - 5554:5554
+  #     - 127.0.0.1:5555:5555
+  #   environment:
+  #     - DISABLE_ANIMATION=false
+  #     - DISABLE_HIDDEN_POLICY=true
+  #     - SKIP_AUTH=false
+  #     #- ANDROID_ADB_SERVER_ADDRESS=host.docker.internal
+  #     - MEMORY=16384
+  #     - CORES=16
+  #   privileged: true
+  #   tty: true
+  #   stdin_open: true
+  #   volumes:
+  #     - ./keys/adbkey:/root/.android/adbkey:ro
+  #     - ./keys/adbkey.pub:/root/.android/adbkey.pub:ro
+  #   # volumes:
+  #   #   - ./:/mnt
+  #   extra_hosts:
+  #     - "host.docker.internal:host-gateway"
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices:
+  #           - driver: nvidia
+  #             count: 1
+  #             capabilities: [gpu]
