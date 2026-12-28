@@ -10,11 +10,14 @@ services:
     # ws-scrcpy's adb server attached to the emulator by its service name.
     environment:
       - ADB_TARGET=android-emulator:5555
+      - ADB_VENDOR_KEYS=/keys/adbkey
     # Same key pair the emulator trusts, so Play Store images (which enforce
     # adb auth) authorize ws-scrcpy without an on-screen prompt.
+    # Mounted outside /data: the entrypoint chowns /data on a fresh volume and
+    # exits if it hits read-only files there.
     volumes:
-      - ./keys/adbkey:/data/home/.android/adbkey:ro
-      - ./keys/adbkey.pub:/data/home/.android/adbkey.pub:ro
+      - ./keys/adbkey:/keys/adbkey:ro
+      - ./keys/adbkey.pub:/keys/adbkey.pub:ro
     command:
       - bash
       - -c
