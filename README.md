@@ -1,217 +1,125 @@
-<br /><br /><br />
-<p align="center">
-  <img width="400" src="assets/icon.png" />
-</p><br /><br />
+# Flutter in containers
 
-# docker-android
-> A minimal and customizable Docker image running the Android emulator as a service.
+A starter for building Flutter apps for Android with only Docker on your computer. It gives you:
 
-[![Docker Image CI](https://github.com/HQarroum/docker-android/actions/workflows/docker-image.yml/badge.svg)](https://github.com/HQarroum/docker-android/actions/workflows/docker-image.yml)
-[![DeepSource](https://deepsource.io/gh/HQarroum/docker-android.svg/?label=active+issues&show_trend=true&token=JTfGSHolIiMj0WNfv2ES0I6X)](https://deepsource.io/gh/HQarroum/docker-android/?ref=repository-badge)
-![Docker Pulls](https://img.shields.io/docker/pulls/halimqarroum/docker-android)
+- **Flutter**, at the version your project asks for, through [FVM](https://fvm.app)
+- **Android emulators**, from Android 12 to 17
+- **A page showing the emulators' screens**, where you can tap and type
+- **A dev container**, so VS Code can run and debug your app with all of this
 
-Current version: **1.1.0**
+You need Linux, or Windows with WSL 2, on an Intel or AMD computer with:
 
-## 📋 Table of contents
+- Docker with Compose
+- Hardware virtualization (`ls /dev/kvm` should find it)
+- About 25 GB of free disk space for one Android release, plus 6 to 13 GB for each extra one
+- 16 GB of memory for one Android release
 
-- [Features](#-features)
-- [Description](#-description)
-- [Usage](#-usage)
-- [See also](#-see-also)
+## Get started
 
-## 🔖 Features
-
-- Minimal Alpine based image bundled with the Android emulator and KVM support.
-- Bundles the Java Runtime Environment 11 in the image.
-- Customizable Android version, device type and image types.
-- Port-forwarding of emulator and ADB on the container network interface built-in.
-- Emulator images are wiped each time the emulator re-starts.
-- Runs headless, suitable for CI farms. Compatible with [`scrcpy`](https://github.com/Genymobile/scrcpy) to remotely control the Android screen.
-
-## 🔰 Description
-
-The focus of this project is to provide a size-optimized Docker image bundled with the minimal amount of software required to expose a fully functionning Android emulator that's remotely controllable over the network. This image only contains the Android emulator itself, an ADB server used to remotely connect into the emulator from outside the container, and QEMU with `libvirt` support.
-
-You can build this image without the Android SDK and without the Android emulator to make the image smaller. Below is a size comparison between some of the possible build variants.
-
-Variant                   |   Uncompressed   |  Compressed  |
-------------------------- | ---------------- | ------------ |
-API 33 + Emulator         |      5.84 GB     |    1.97 GB   |
-API 32 + Emulator         |      5.89 GB     |    1.93 GB   |
-API 28 + Emulator         |      4.29 GB     |    1.46 GB   |
-Without SDK and emulator  |      414 MB      |    138 MB    |
-
-## 📘 Usage
-
-By default, a build will bundle the Android SDK, platform tools and emulator with the image.
-
-with docker-compose:
+### 1. Copy the starter
 
 ```bash
-docker compose up android-emulator
+git clone https://github.com/mafudge/docker-android.git my_app
+cd my_app
+rm -rf .git && git init
 ```
 
-or with GPU acceleration
-```bash
-docker compose up android-emulator-cuda
+To add it to an app you already have, copy these into the app's folder instead: `.devcontainer`, `docker`, `docker-compose.yml`, `.env`, `.fvmrc` and `.gitattributes`. Add `.fvm/` to your `.gitignore`.
+
+### 2. Choose your Flutter version
+
+Set it in `.fvmrc`:
+
+```json
+{
+  "flutter": "3.50.4"
+}
 ```
 
-or for example with GPU acceleration and google playstore
-```bash
-docker compose up android-emulator-cuda-store
-```
+Use any version from the [Flutter releases](https://docs.flutter.dev/install/archive), or a channel such as `stable`. An exact version is safer, because everyone on the project then gets the same one.
 
-or a slim, disposable device for automated tests
-```bash
-docker compose up android-emulator-slim
-```
+### 3. Choose your Android releases
 
-The slim device uses Google's Automated Test Device (ATD) image, runs without `privileged` and is limited to 2 cores and 6 GB of memory. Connect to it with `adb connect 127.0.0.1:5565`. It has Google APIs, but no Play Store, Chrome, Settings app or system UI, so use `android-emulator` for tests that need those. It has no data volume, so removing the container with `docker compose rm -sf android-emulator-slim` gives you a fresh device next time.
-
-To test on Android 12 (API 31), the oldest version we support, use the matching slim device on port 5566. It is limited to 2 cores and 4 GB of memory.
-```bash
-docker compose up android-emulator-slim-min
-```
-
-> The Android 12 emulator fails to boot with a `::1 ... address resolution failed` error when loopback is the container's only IPv6 address. The compose service avoids this by turning IPv6 off. Kubernetes pods work as they are if `ip -6 addr` shows an address on `eth0`, including a link-local `fe80::` one.
-
-with only docker
-
+List the ones to run in `.env`, separated by commas:
 
 ```bash
-docker build -t android-emulator .
+COMPOSE_PROFILES=android-17,android-12
 ```
 
-## Keys
+| Name | Android API level | Memory limit |
+| --- | --- | --- |
+| `android-17` | 37 | 6 GB |
+| `android-16` | 36 | 4 GB |
+| `android-15` | 35 | 4 GB |
+| `android-14` | 34 | 4 GB |
+| `android-13` | 33 | 4 GB |
+| `android-12` | 31 | 4 GB |
 
-To run google_apis_playstore image, you need to have same adbkey between emulator and client.
+A good pair is the newest release and the oldest one your app supports. Each emulator also uses up to 2 CPU cores.
 
-You can generate one by running `adb keygen adbkey`, that generates 2 files - adbkey and adbkey.pub.
+### 4. Start it
 
-override them inside ./keys directory.
+**With VS Code:** install the [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension, open the folder, and run **Dev Containers: Reopen in Container**. Run the commands below in its terminal, without the `docker compose exec flutter` part. If you started the containers from a terminal before, run `docker compose --profile "*" down` first, so VS Code can create its own.
 
-### Running the container
-
-Once the image is built, you can mount your KVM driver on the container and expose its ADB port.
-
-> Ensure 4GB of memory and at least 8GB of disk space for API 33.
+**With a terminal:**
 
 ```bash
-docker run -it --rm --device /dev/kvm -p 5555:5555 android-emulator
+docker compose up -d --wait
 ```
 
-### Save data/storage after restart (wipe)
+The first start downloads and builds everything, which can take 10 to 20 minutes. Later starts take about a minute, most of it Android booting.
 
-All avd save in docker dir `/data`, name for avd is `android`
+### 5. Create and run your app
+
+Skip the first command if you already have an app. It keeps this README and the starter's other files. The first `flutter` command downloads Flutter, and the first run also downloads Android build tools, so expect several more minutes.
 
 ```bash
-docker run -it --rm --device /dev/kvm -p 5555:5555 -v ~/android_avd:/data android-emulator
+docker compose exec flutter flutter create --platforms android --project-name my_app .
+docker compose exec flutter flutter run
 ```
 
-### Stopping the container
+If more than one emulator is running, Flutter asks which to use. To choose one yourself, add `-d android-17:5555`.
 
-On `docker stop`, the container flushes pending writes and shuts the emulator down before exiting. Allow it up to 60 seconds, as a forced kill can leave a lock in `/data` that blocks the next start. The compose services already set this. With plain Docker, use `docker stop -t 60 <container>`, and on Kubernetes set `terminationGracePeriodSeconds: 60`.
+Open <http://localhost:8006> and click **connect** next to the emulator to see your app. The screen is blank until the app starts, because these emulators have no home screen. In the terminal, press `r` to reload after a change and `q` to quit.
 
-### Connect ADB to the container
+In VS Code, you can press F5 instead of using `flutter run`, and set breakpoints as usual.
 
-The ADB server in the container will be spawned automatically and listen on all interfaces in the container. After a few seconds, once the kernel has booted, you will be able to connect ADB to the container.
+## Everyday commands
+
+| To do this | Run |
+| --- | --- |
+| Open a terminal with Flutter | `docker compose exec flutter bash` |
+| Run the tests | `docker compose exec flutter flutter test` |
+| Build an APK | `docker compose exec flutter flutter build apk` |
+| Stop, keeping apps on the emulators | `docker compose stop` |
+| Remove the containers, with the apps on the emulators | `docker compose --profile "*" down` |
+
+## Change versions later
+
+**Flutter:** run this, which also updates `.fvmrc`:
 
 ```bash
-adb connect 127.0.0.1:5555
+docker compose exec flutter fvm use 3.50.3
 ```
 
-Additionally, you can use [`scrcpy`](https://github.com/Genymobile/scrcpy) to control the screen of the emulator remotely. To do so, you simply have to connect ADB and run it locally.
+FVM stops if the version is too old for your app. An app needs at least the Dart version on the `sdk:` line of its `pubspec.yaml`, which `flutter create` sets to the one it was created with.
 
-> By default, the emulator runs with a Pixel preset (1080x1920).
+Versions you have used stay installed, so switching back is quick. `fvm list` shows them and `fvm remove <version>` deletes one. In VS Code, reload the window after switching.
+
+**Android:** edit `.env`, then run these. In VS Code, run **Dev Containers: Rebuild Container** instead.
 
 ```bash
-scrcpy
+docker compose --profile "*" stop
+docker compose up -d --wait
 ```
 
-<br />
-<table>
-  <tr>
-    <td>
-      <img width="260" src="assets/screenshot.png" />
-    </td>
-    <td>
-      <img width="260" src="assets/screenshot-2.png" />
-    </td>
-    <td>
-      <img width="260" src="assets/screenshot-3.png" />
-    </td>
-  </tr>
-</table>
-<br />
+## Good to know
 
-### Customize the image
+- **The emulators are for testing.** They use Google's automated test images, which leave out the Play Store, Chrome and the Settings app to save memory.
+- **Only your computer can open the screen page.** It has no login. To use another port, change `VIEWER_PORT` in `.env`.
+- **If your Linux user ID isn't 1000**, add `HOST_UID` and `HOST_GID` to `.env` with the output of `id -u` and `id -g`, then run `docker compose build flutter`. Otherwise you may not be able to edit files that Flutter creates.
+- **Running several projects at once?** Give each its own `VIEWER_PORT`.
 
-It is possible to customize the API level (Android version) and the image type (Google APIs vs PlayStore) when building the image.
+## Credits
 
-> By default, the image will build with API 33 with support for Google APIs for an x86_64 architecture.
-
-This can come in handy when integrating multiple images as part of a CI pipeline where an application or a set of applications need to be tested against different Android versions. There are 2 variables that can be specified at build time to change the Android image.
-
-- `API_LEVEL` - Specifies the [API level](https://apilevels.com/) associated with the image. Use this parameter to change the Android version.
-- `IMG_TYPE` - Specifies the type of image to install.
-- `ARCHITECTURE` Specifies the CPU architecture of the Android image. Note that only `x86_64` and `x86` are actively supported by this image.
-
-The below example will install Android Pie with support for the Google Play Store.
-
-```bash
-docker build \
-  --build-arg API_LEVEL=28 \
-  --build-arg IMG_TYPE=google_apis_playstore \
-  --build-arg ARCHITECTURE=x86 \
-  --tag android-emulator .
-```
-
-### Variables
-#### Default variables
-
-#### Disable animation
-DISABLE_ANIMATION=false
-
-#### Disable hidden policy
-DISABLE_HIDDEN_POLICY=false
-
-#### Skip adb authentication
-SKIP_AUTH=true
-
-#### Memory for emulator
-MEMORY=8192
-
-#### Cores for emulator
-CORES=4
-
-#### Extra flags to emulator
-EXTRA_FLAGS="-no-metrics -no-audio -partition-size=8192"
-
-### Mount an external drive in the container
-
-It might be sometimes useful to have the entire Android SDK folder outside of the container (stored on a shared distributed filesystem such as NFS for example), to significantly reduce the size and the build time of the image.
-
-To do so, you can specify a specific argument at build time to disable the download and installation of the SDK in the image.
-
-```bash
-docker build -t android-emulator --build-arg INSTALL_ANDROID_SDK=0 .
-```
-
-> You will need mount the SDK in the container at `/opt/android`.
-
-```bash
-docker run -it --rm --device /dev/kvm -p 5555:5555 -v /shared/android/sdk:/opt/android/ android-emulator
-```
-
-### Pull from Docker Hub
-
-Different pre-built images of `docker-android` exist on [Docker Hub](https://hub.docker.com/r/halimqarroum/docker-android). Each image variant is tagged using its the api level and image type. For example, to pull an API 33 image, you can run the following.
-
-```bash
-docker pull halimqarroum/docker-android:api-33
-```
-
-## 👀 See also
-
-- The [alpine-android](https://github.com/alvr/alpine-android) project which is based on a different Alpine image.
-- The [docker-android](https://github.com/budtmo/docker-android) project which offers a WebRTC interface to an Android emulator.
+The emulator setup began as [HQarroum/docker-android](https://github.com/HQarroum/docker-android) by Halim Qarroum. MIT licensed, see [LICENSE](LICENSE).

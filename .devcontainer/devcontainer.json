@@ -1,0 +1,19 @@
+{
+  "name": "Flutter",
+  "dockerComposeFile": "../docker-compose.yml",
+  "service": "flutter",
+  "workspaceFolder": "/workspace",
+  "remoteUser": "dev",
+  // Keep the service's own command: it connects adb to the emulators.
+  "overrideCommand": false,
+  // Installs the Flutter version in .fvmrc.
+  "postCreateCommand": "fvm install",
+  // VS Code's Flutter extension needs it to be there when it starts.
+  "waitFor": "postCreateCommand",
+  "customizations": {
+    "vscode": {
+      "extensions": ["Dart-Code.flutter"],
+      "settings": { "dart.flutterSdkPath": ".fvm/flutter_sdk" }
+    }
+  }
+}

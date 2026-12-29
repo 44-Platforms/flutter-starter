@@ -1,199 +1,117 @@
-version: "4"
-services:
-  ws-scrcpy:
-    image: bilbospocketses/ws-scrcpy-web:beta
-    ports:
-      - "8005:8000"
-    depends_on:
-      - android-emulator
-    # The emulator's in-guest IP (10.0.2.x) is unreachable from here, so keep
-    # ws-scrcpy's adb server attached to the emulator by its service name.
-    environment:
-      - ADB_TARGET=android-emulator:5555
-      - ADB_VENDOR_KEYS=/keys/adbkey
-    # Same key pair the emulator trusts, so Play Store images (which enforce
-    # adb auth) authorize ws-scrcpy without an on-screen prompt.
-    # Mounted outside /data: the entrypoint chowns /data on a fresh volume and
-    # exits if it hits read-only files there.
-    volumes:
-      - ./keys/adbkey:/keys/adbkey:ro
-      - ./keys/adbkey.pub:/keys/adbkey.pub:ro
-    command:
-      - bash
-      - -c
-      - |
-        (
-          ADB=/data/dependencies/adb/adb
-          while true; do
-            if [ -x "$$ADB" ] && ! "$$ADB" devices | grep -q "^$$ADB_TARGET[[:space:]]*device"; then
-              "$$ADB" connect "$$ADB_TARGET" >/dev/null 2>&1 || true
-            fi
-            sleep 10
-          done
-        ) &
-        exec /app/start.sh
-  android-emulator:
-    build:
-      context: .
-      args:
-        # Android 17. Google publishes API 37 packages as "android-37.0".
-        - API_LEVEL=37.0
-        - IMG_TYPE=google_apis_playstore
-        - CMD_LINE_VERSION=16111833_latest
-        #- IMG_TYPE=google_apis
-    ports:
-      - 5554:5554
-      - 127.0.0.1:5555:5555
-    environment:
-      - DISABLE_ANIMATION=false
-      - DISABLE_HIDDEN_POLICY=true
-      - SKIP_AUTH=false
-      #- ANDROID_ADB_SERVER_ADDRESS=host.docker.internal
-      - MEMORY=16384
-      - CORES=16
-    # Give the emulator time to shut down cleanly before Docker kills it.
-    stop_grace_period: 60s
-    privileged: true
-    tty: true
-    stdin_open: true
-    volumes:
-      - ./keys/adbkey:/root/.android/adbkey:ro
-      - ./keys/adbkey.pub:/root/.android/adbkey.pub:ro
-      - ./android_avd:/data
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    devices:
-      - /dev/kvm:/dev/kvm
+# Flutter, Android emulators and a page that shows their screens.
+# Choose the Flutter version in .fvmrc and the Android releases in .env.
 
-  # Disposable device for automated tests: smaller image, no saved data and no
-  # privileged mode. Start it with: docker compose up android-emulator-slim
-  android-emulator-slim:
-    profiles: ["slim"]
+x-emulator: &emulator
+  devices:
+    - /dev/kvm:/dev/kvm
+  environment:
+    MEMORY: 2048
+    CORES: 2
+  cpus: 2
+  mem_limit: 4g
+  # Android 12 fails to boot if loopback is its only IPv6 address.
+  sysctls:
+    - net.ipv6.conf.all.disable_ipv6=1
+  # Time to shut down cleanly before Docker kills it.
+  stop_grace_period: 60s
+
+services:
+  # Has flutter, dart, fvm, adb and the Android SDK.
+  flutter:
+    image: flutter-starter
     build:
-      context: .
+      context: docker/flutter
       args:
-        - API_LEVEL=37.0
-        # Google's Automated Test Device image. It has Google APIs, but no
-        # Play Store, Chrome, Settings app or system UI.
-        - IMG_TYPE=google_atd
-        - CMD_LINE_VERSION=16111833_latest
-    ports:
-      - 127.0.0.1:5565:5555
-    environment:
-      - DISABLE_ANIMATION=true
-      - DISABLE_HIDDEN_POLICY=true
-      - SKIP_AUTH=false
-      # The emulator raises anything lower to 4096 for this Android version.
-      - MEMORY=4096
-      - CORES=2
-    stop_grace_period: 60s
+        UID: ${HOST_UID:-1000}
+        GID: ${HOST_GID:-1000}
+    init: true
     volumes:
-      - ./keys/adbkey:/root/.android/adbkey:ro
-      - ./keys/adbkey.pub:/root/.android/adbkey.pub:ro
-    devices:
-      - /dev/kvm:/dev/kvm
-    cpus: 2
+      - .:/workspace
+      - ./docker/connect-emulators.sh:/opt/connect-emulators.sh:ro
+      - fvm:/home/dev/fvm
+      - pub-cache:/home/dev/.pub-cache
+      - gradle:/home/dev/.gradle
+      # Keeps one signing key, so a new build can update the installed app.
+      - android-home:/home/dev/.android
+    environment:
+      # Flutter's template allows 8 GB, too much next to an emulator.
+      GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g
+    command: /opt/connect-emulators.sh
+
+  # Shows the emulators' screens in a browser, with mouse and keyboard input.
+  viewer:
+    # The "beta" tag from 2026-10-08, pinned so every machine runs the same one.
+    image: bilbospocketses/ws-scrcpy-web@sha256:b16cd4abf244db71d40b5db31dfb13a8d745daaa650a679ca9c774e95b532355
+    ports:
+      # No login, so only this computer may open it.
+      - 127.0.0.1:${VIEWER_PORT:-8006}:8000
+    environment:
+      ADB: /data/dependencies/adb/adb
+    volumes:
+      - ./docker/connect-emulators.sh:/opt/connect-emulators.sh:ro
+    command: bash -c "/opt/connect-emulators.sh & exec /app/start.sh"
+
+  android-12:
+    <<: *emulator
+    profiles: [android-12]
+    image: flutter-starter-android-12
+    build:
+      context: docker/emulator
+      args:
+        API_LEVEL: "31"
+
+  android-13:
+    <<: *emulator
+    profiles: [android-13]
+    image: flutter-starter-android-13
+    build:
+      context: docker/emulator
+      args:
+        API_LEVEL: "33"
+
+  android-14:
+    <<: *emulator
+    profiles: [android-14]
+    image: flutter-starter-android-14
+    build:
+      context: docker/emulator
+      args:
+        API_LEVEL: "34"
+
+  android-15:
+    <<: *emulator
+    profiles: [android-15]
+    image: flutter-starter-android-15
+    build:
+      context: docker/emulator
+      args:
+        API_LEVEL: "35"
+
+  android-16:
+    <<: *emulator
+    profiles: [android-16]
+    image: flutter-starter-android-16
+    build:
+      context: docker/emulator
+      args:
+        API_LEVEL: "36"
+
+  android-17:
+    <<: *emulator
+    profiles: [android-17]
+    image: flutter-starter-android-17
+    build:
+      context: docker/emulator
+      args:
+        API_LEVEL: "37.0"
+    # This release needs at least 4 GB for the device.
+    environment:
+      MEMORY: 4096
+      CORES: 2
     mem_limit: 6g
 
-  # Same as android-emulator-slim, on Android 12: the oldest version we support.
-  android-emulator-slim-min:
-    profiles: ["slim"]
-    build:
-      context: .
-      args:
-        - API_LEVEL=31
-        # Google's Automated Test Device image. It has Google APIs, but no
-        # Play Store, Chrome, Settings app or system UI.
-        - IMG_TYPE=google_atd
-        - CMD_LINE_VERSION=16111833_latest
-    ports:
-      - 127.0.0.1:5566:5555
-    environment:
-      - DISABLE_ANIMATION=true
-      - DISABLE_HIDDEN_POLICY=true
-      - SKIP_AUTH=false
-      # Raise this and mem_limit together if the app under test needs more.
-      - MEMORY=2048
-      - CORES=2
-    # On this Android version the emulator connects to itself over IPv6 if ::1
-    # exists, which fails when the container has no other IPv6 address.
-    sysctls:
-      - net.ipv6.conf.all.disable_ipv6=1
-    stop_grace_period: 60s
-    volumes:
-      - ./keys/adbkey:/root/.android/adbkey:ro
-      - ./keys/adbkey.pub:/root/.android/adbkey.pub:ro
-    devices:
-      - /dev/kvm:/dev/kvm
-    cpus: 2
-    mem_limit: 4g
-
-  # android-emulator-cuda:
-  #   build:
-  #     context: .
-  #     dockerfile: ./Dockerfile.gpu
-  #     args:
-  #       - API_LEVEL=34
-  #       - CMD_LINE_VERSION=11076708_latest
-  #       - IMG_TYPE=google_apis
-  #   ports:
-  #     - 5554:5554
-  #     - 127.0.0.1:5555:5555
-  #   environment:
-  #     - DISABLE_ANIMATION=false
-  #     - DISABLE_HIDDEN_POLICY=true
-  #     - SKIP_AUTH=false
-  #     #- ANDROID_ADB_SERVER_ADDRESS=host.docker.internal
-  #     - MEMORY=16384
-  #     - CORES=16
-  #   privileged: true
-  #   tty: true
-  #   stdin_open: true
-  #   volumes:
-  #     - ./keys/adbkey:/root/.android/adbkey:ro
-  #     - ./keys/adbkey.pub:/root/.android/adbkey.pub:ro
-  #   extra_hosts:
-  #     - "host.docker.internal:host-gateway"
-  #   deploy:
-  #     resources:
-  #       reservations:
-  #         devices:
-  #           - driver: nvidia
-  #             count: 1
-  #             capabilities: [gpu]
-
-  # android-emulator-cuda-store:
-  #   build:
-  #     context: .
-  #     dockerfile: ./Dockerfile.gpu
-  #     args:
-  #       - API_LEVEL=34
-  #       - CMD_LINE_VERSION=11076708_latest
-  #       - IMG_TYPE=google_apis_playstore
-  #   ports:
-  #     - 5554:5554
-  #     - 127.0.0.1:5555:5555
-  #   environment:
-  #     - DISABLE_ANIMATION=false
-  #     - DISABLE_HIDDEN_POLICY=true
-  #     - SKIP_AUTH=false
-  #     #- ANDROID_ADB_SERVER_ADDRESS=host.docker.internal
-  #     - MEMORY=16384
-  #     - CORES=16
-  #   privileged: true
-  #   tty: true
-  #   stdin_open: true
-  #   volumes:
-  #     - ./keys/adbkey:/root/.android/adbkey:ro
-  #     - ./keys/adbkey.pub:/root/.android/adbkey.pub:ro
-  #   # volumes:
-  #   #   - ./:/mnt
-  #   extra_hosts:
-  #     - "host.docker.internal:host-gateway"
-  #   deploy:
-  #     resources:
-  #       reservations:
-  #         devices:
-  #           - driver: nvidia
-  #             count: 1
-  #             capabilities: [gpu]
+volumes:
+  fvm:
+  pub-cache:
+  gradle:
+  android-home:
