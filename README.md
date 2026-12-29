@@ -18,10 +18,10 @@ You need Linux, or Windows with WSL 2, on an Intel or AMD computer with:
 
 ### 1. Copy the starter
 
-On [GitHub](https://github.com/mafudge/flutter-starter), choose **Use this template**, then clone the repository it creates. Or copy it without GitHub:
+On [GitHub](https://github.com/44-platforms/flutter-starter), choose **Use this template**, then clone the repository it creates. Or copy it without GitHub:
 
 ```bash
-git clone https://github.com/mafudge/flutter-starter.git my_app
+git clone https://github.com/44-platforms/flutter-starter.git my_app
 cd my_app
 rm -rf .git && git init
 ```
