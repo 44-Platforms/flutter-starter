@@ -4,6 +4,9 @@
   "service": "flutter",
   "workspaceFolder": "/workspace",
   "remoteUser": "dev",
+  // VS Code would copy the whole image to change the user ID, which takes minutes
+  // and gigabytes. If yours isn't 1000, set HOST_UID and HOST_GID in .env instead.
+  "updateRemoteUserUID": false,
   // Keep the service's own command: it connects adb to the emulators.
   "overrideCommand": false,
   // Installs the Flutter version in .fvmrc.
